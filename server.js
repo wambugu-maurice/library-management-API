@@ -54,7 +54,7 @@ app.get("/books/search", async (req, res, next) => {
   }
 });
 
-// search by two condition
+// search by two condition AND
 app.get("/books/filter",async(req,res,next)=>{
   try {
     const{category,available}=req.query;
@@ -77,6 +77,27 @@ app.get("/books/filter",async(req,res,next)=>{
 
     return res.status(200).json(result)
     
+  } catch (error) {
+     return next(error)
+    
+  }
+})
+
+// search by OR
+app.get("/books/categories",async(req,res,next)=>{
+  try {
+    const{first,second}= req.query;
+    if(typeof first !== "string" || !first.trim() ||
+        typeof second !== "string" || !second.trim()){
+          const error = new Error("Category must be a non-empty string")
+          error.statusCode = 400
+          next(error)
+        }
+        const cleanFirst = first.trim()
+        const cleanSecond = second.trim()
+
+    const[result]= await database.query("SELECT * FROM books WHERE category = ? OR category = ?",[cleanFirst,cleanSecond])
+    return res.status(200).json(result)
   } catch (error) {
     next(error)
     
