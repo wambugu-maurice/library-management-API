@@ -33,6 +33,26 @@ app.post("/books", validateBookBody, async (req, res, next) => {
   }
 });
 
+app.get("/books/search", async (req, res, next) => {
+  try {
+    const  {term } = req.query;
+   
+    if (typeof term !== "string" || !term.trim()) {
+      const error = new Error("Search term must be a valid non-empty string");
+      error.statusCode = 400;
+      return next(error);
+    }
+
+    const cleanTitle = `%${term.trim()}%`;
+    const [result] = await database.query("SELECT * FROM books WHERE title LIKE ?",[cleanTitle]);
+
+    return res.status(200).json(result);
+
+  } catch (error) {
+    next(error);
+  }
+});
+
 // retrive all books
 app.get("/books", async (req, res, next) => {
   try {
@@ -109,6 +129,27 @@ app.delete("/books/:id", validateBookId, async (req, res, next) => {
     next(error);
   }
 });
+
+// get by gategory
+
+app.get("/books/category/:category", validateCategory, async (req, res, next) => {
+  try {
+    const [result] = await database.query(
+      "SELECT * FROM books WHERE category = ?",
+      [req.category]
+    );
+
+    return res.status(200).json(result);
+
+  } catch (error) {
+    next(error);
+  }
+});
+
+
+
+
+
 
 app.use(errorHandler);
 
