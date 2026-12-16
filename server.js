@@ -33,6 +33,7 @@ app.post("/books", validateBookBody, async (req, res, next) => {
   }
 });
 
+// search by one condition
 app.get("/books/search", async (req, res, next) => {
   try {
     const  {term } = req.query;
@@ -52,6 +53,35 @@ app.get("/books/search", async (req, res, next) => {
     next(error);
   }
 });
+
+// search by two condition
+app.get("/books/filter",async(req,res,next)=>{
+  try {
+    const{category,available}=req.query;
+
+    if(typeof category !== "string" || !category.trim()){
+      const error = new Error("Category must be a non-empty string")
+      error.statusCode = 400;
+      return next(error)
+    }
+
+    const cleanCategory = category.trim()
+    if(available !== "true" && available !== "false"){
+      const error = new Error("Available must be true or false")
+      error.statusCode = 400;
+      return next(error)
+    }
+
+    const isAvailable = (available === "true")
+    const[result]= await database.query("SELECT * FROM books WHERE category = ? AND available = ?",[cleanCategory,isAvailable])
+
+    return res.status(200).json(result)
+    
+  } catch (error) {
+    next(error)
+    
+  }
+})
 
 // retrive all books
 app.get("/books", async (req, res, next) => {
