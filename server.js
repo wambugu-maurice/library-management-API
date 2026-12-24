@@ -113,18 +113,57 @@ app.get("/books/categories", async (req, res, next) => {
   }
 });
 
+app.get("/books/sort/",async(req,res,next)=>{
+ try {
+    const orderBy = req.query.sortBy || "tiltle";
+    const direction = (req.query.order || "ASC").toUpperCase();
+
+    const allowedSortCollumns = ["title","author","isbn","category"]
+    const allowedDirection = ["ASC","DESC"]
+
+    const page = Number(req.query.page) ?? 1;
+    const limit = Number(req.query.limit) ?? 1;
+  
+    if(page < 1 || !Number.isInteger(page)){
+      const error = new Error("Invalid page number")
+      error.statusCode = 400;
+      return next(error)
+    }
+
+    if(limit < 1 || !Number.isInteger(limit) || limit > 100){
+      const error = new Error("Invalid page limit number")
+      error.statusCode = 400;
+      return next(error)
+    }
+
+
+    if(!allowedSortCollumns.includes(orderBy)){
+      const error = new Error("Invalid column to sortBy")
+      error.statusCode = 400
+      return next(error)
+    }
+
+    if(!allowedDirection.includes(direction)){
+      const error = new Error("Please choose Desc or ASC")
+      error.statusCode = 400;
+      return next(error)
+    }
+
+    const offset = ( page - 1) * limit
+    const [books] = await database.query(`SELECT * FROM books ORDER BY ${orderBy} ${direction} 
+                                    LIMIT ? OFFSET ?`,[limit,offset])
+    res.status(200).json(books)
+  
+ } catch (error) {
+  next(error)
+ }})
+
 // retrive all books
 app.get("/books", async (req, res, next) => {
   try {
     const page = Number(req.query.page) ?? 1;
     const limit = Number(req.query.limit) ?? 10;
-
-    console.log({
-  page,
-  isInteger: Number.isInteger(page),
-  isLessThanOne: page < 1
-});
-
+  
     if(page < 1 || !Number.isInteger(page)){
       const error = new Error("Invalid page number")
       error.statusCode = 400;
@@ -135,11 +174,20 @@ app.get("/books", async (req, res, next) => {
       error.statusCode = 400;
       return next(error)
     }
-
     const offset = ( page - 1) * limit
-
     const [books] = await database.query("SELECT * FROM books LIMIT ? OFFSET ?",[limit,offset]);
-    res.status(200).json(books);
+
+
+    
+    const [totalBooks] = await database.query("SELECT COUNT(*) AS totalBooks FROM books")
+    const metaData = {
+      totalBooks: totalBooks[0].totalBooks,
+      pageNo: page,
+      limitNo: limit,
+      totalPages: Math.ceil(totalBooks[0].totalBooks / limit)
+  }
+
+    res.status(200).json({books,metaData});
   } catch (error) {
    return next(error);
   }
