@@ -115,7 +115,7 @@ app.get("/books/categories", async (req, res, next) => {
 
 app.get("/books/sort/",async(req,res,next)=>{
  try {
-    const orderBy = req.query.sortBy || "tiltle";
+    const orderBy = req.query.sortBy || "title";
     const direction = (req.query.order || "ASC").toUpperCase();
 
     const allowedSortCollumns = ["title","author","isbn","category"]
@@ -327,15 +327,38 @@ app.delete("/books/:id", validateBookId, async (req, res, next) => {
 
 // get by gategory
 
-app.get(
-  "/books/category/:category",
-  validateCategory,
-  async (req, res, next) => {
+app.get("/books/category",async (req, res, next) => {
     try {
-      const [result] = await database.query(
-        "SELECT * FROM books WHERE category = ?",
-        [req.category],
-      );
+      const category = req.query.category;
+      const available = req.query.available;
+
+      let sql = "SELECT * FROM books WHERE 1=1";
+      let conditions = [];
+      let params = []
+
+      if( available !== "true" && available !== "false" && available !== undefined){
+        const error = new Error("Availability must be either true or false")
+        error.statusCode = 400
+        return next(error)
+      }
+
+      const isAvailable = (available === "true")
+
+      if(category){
+        conditions.push(" category = ? ")
+        params.push(category)
+      }
+      
+      if(available !== undefined){
+        conditions.push(" available = ? ")
+        params.push(isAvailable)
+      }
+
+      if(conditions.length > 0){
+        sql += " WHERE " + conditions.join(" AND ")
+      }
+
+      const [result] = await database.query(sql,params);
 
       return res.status(200).json(result);
     } catch (error) {
