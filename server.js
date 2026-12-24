@@ -34,27 +34,39 @@ app.post("/books", validateBookBody, async (req, res, next) => {
 });
 
 // search by one condition
-app.get("/books/search", async (req, res, next) => {
+app.get("/books/search",async(req,res,next)=>{
   try {
-    const { term } = req.query;
+    const { title , author } = req.query
+    
+    
+    let sql = "SELECT * FROM books WHERE 1=1";
+    let conditions = [];
+    let params = [];
 
-    if (typeof term !== "string" || !term.trim()) {
-      const error = new Error("Search term must be a valid non-empty string");
-      error.statusCode = 400;
-      return next(error);
+  
+    if(title){
+      conditions.push("title LIKE ?");
+      params.push(`%${title}%`)
     }
 
-    const cleanTitle = `%${term.trim()}%`;
-    const [result] = await database.query(
-      "SELECT * FROM books WHERE title LIKE ?",
-      [cleanTitle],
-    );
+    if(author){
+      conditions.push("author LIKE ?");
+      params.push(`%${author}%`)
+    }
 
-    return res.status(200).json(result);
+    if(conditions.length > 0){
+      sql += " AND " +  conditions.join(" AND ")
+
+    }
+
+    const[results] = await database.query(sql,params);
+    res.status(200).json(results)
+    
   } catch (error) {
-    next(error);
+    next(error)
+    
   }
-});
+})
 
 // search by two condition AND
 app.get("/books/filter", async (req, res, next) => {
