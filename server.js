@@ -36,8 +36,8 @@ app.post("/books", validateBookBody, async (req, res, next) => {
 // search by one condition
 app.get("/books/search", async (req, res, next) => {
   try {
-    const  {term } = req.query;
-   
+    const { term } = req.query;
+
     if (typeof term !== "string" || !term.trim()) {
       const error = new Error("Search term must be a valid non-empty string");
       error.statusCode = 400;
@@ -45,88 +45,184 @@ app.get("/books/search", async (req, res, next) => {
     }
 
     const cleanTitle = `%${term.trim()}%`;
-    const [result] = await database.query("SELECT * FROM books WHERE title LIKE ?",[cleanTitle]);
+    const [result] = await database.query(
+      "SELECT * FROM books WHERE title LIKE ?",
+      [cleanTitle],
+    );
 
     return res.status(200).json(result);
-
   } catch (error) {
     next(error);
   }
 });
 
 // search by two condition AND
-app.get("/books/filter",async(req,res,next)=>{
+app.get("/books/filter", async (req, res, next) => {
   try {
-    const{category,available}=req.query;
+    const { category, available } = req.query;
 
-    if(typeof category !== "string" || !category.trim()){
-      const error = new Error("Category must be a non-empty string")
+    if (typeof category !== "string" || !category.trim()) {
+      const error = new Error("Category must be a non-empty string");
       error.statusCode = 400;
-      return next(error)
+      return next(error);
     }
 
-    const cleanCategory = category.trim()
-    if(available !== "true" && available !== "false"){
-      const error = new Error("Available must be true or false")
+    const cleanCategory = category.trim();
+    if (available !== "true" && available !== "false") {
+      const error = new Error("Available must be true or false");
       error.statusCode = 400;
-      return next(error)
+      return next(error);
     }
 
-    const isAvailable = (available === "true")
-    const[result]= await database.query("SELECT * FROM books WHERE category = ? AND available = ?",[cleanCategory,isAvailable])
+    const isAvailable = available === "true";
+    const [result] = await database.query(
+      "SELECT * FROM books WHERE category = ? AND available = ?",
+      [cleanCategory, isAvailable],
+    );
 
-    return res.status(200).json(result)
-    
+    return res.status(200).json(result);
   } catch (error) {
-     return next(error)
-    
+    return next(error);
   }
-})
+});
 
 // search by OR
-app.get("/books/categories",async(req,res,next)=>{
+app.get("/books/categories", async (req, res, next) => {
   try {
-    const{first,second}= req.query;
-    if(typeof first !== "string" || !first.trim() ||
-        typeof second !== "string" || !second.trim()){
-          const error = new Error("Category must be a non-empty string")
-          error.statusCode = 400
-          next(error)
-        }
-        const cleanFirst = first.trim()
-        const cleanSecond = second.trim()
+    const { first, second } = req.query;
+    if (
+      typeof first !== "string" ||
+      !first.trim() ||
+      typeof second !== "string" ||
+      !second.trim()
+    ) {
+      const error = new Error("Category must be a non-empty string");
+      error.statusCode = 400;
+      next(error);
+    }
+    const cleanFirst = first.trim();
+    const cleanSecond = second.trim();
 
-    const[result]= await database.query("SELECT * FROM books WHERE category = ? OR category = ?",[cleanFirst,cleanSecond])
-    return res.status(200).json(result)
-  } catch (error) {
-    next(error)
-    
-  }
-})
-
-// retrive all books
-app.get("/books", async (req, res, next) => {
-  try {
-    const [result] = await database.query("SELECT * FROM books");
-    res.status(200).json(result);
+    const [result] = await database.query(
+      "SELECT * FROM books WHERE category = ? OR category = ?",
+      [cleanFirst, cleanSecond],
+    );
+    return res.status(200).json(result);
   } catch (error) {
     next(error);
   }
 });
 
-// get book by id
-app.get("/books/:id", validateBookId, async (req, res, next) => {
+// retrive all books
+app.get("/books", async (req, res, next) => {
   try {
-    const [result] = await database.query("SELECT * FROM books WHERE id = ?", [
-      req.bookId,
-    ]);
-    if (result.length === 0) {
+    const page = Number(req.query.page) ?? 1;
+    const limit = Number(req.query.limit) ?? 10;
+
+    console.log({
+  page,
+  isInteger: Number.isInteger(page),
+  isLessThanOne: page < 1
+});
+
+    if(page < 1 || !Number.isInteger(page)){
+      const error = new Error("Invalid page number")
+      error.statusCode = 400;
+      return next(error)
+    }
+    if(limit < 1 || !Number.isInteger(limit) || limit > 100){
+      const error = new Error("Invalid page limit number")
+      error.statusCode = 400;
+      return next(error)
+    }
+
+    const offset = ( page - 1) * limit
+
+    const [books] = await database.query("SELECT * FROM books LIMIT ? OFFSET ?",[limit,offset]);
+    res.status(200).json(books);
+  } catch (error) {
+   return next(error);
+  }
+});
+
+// get book by id
+app.patch("/books/:id", validateBookId, async (req, res, next) => {
+  try {
+    const updateData = req.body || {};
+    const fields = Object.keys(updateData);
+
+    const allowedFields = ["title", "author", "isbn", "category", "available"];
+    if (fields.length === 0) {
+      const error = new Error("Please supply at least one field");
+      error.statusCode = 400;
+      return next(error);
+    }
+
+    if (fields.some((field) => !allowedFields.includes(field))) {
+      const error = new Error("One or more fields are not allowed");
+      error.statusCode = 400;
+      return next(error);
+    }
+
+    if (
+      "title" in updateData &&
+      (typeof updateData.title !== "string" || !updateData.title.trim())
+    ) {
+      const error = new Error("Title must be a non-empty string");
+      error.statusCode = 400;
+      return next(error);
+    }
+
+    if (
+      "author" in updateData &&
+      (typeof updateData.author !== "string" || !updateData.author.trim())
+    ) {
+      const error = new Error("Author must be a non-empty string");
+      error.statusCode = 400;
+      return next(error);
+    }
+
+    if (
+      "isbn" in updateData &&
+      (typeof updateData.isbn !== "string" || !updateData.isbn.trim())
+    ) {
+      const error = new Error("Isb must be a non-empty string");
+      error.statusCode = 400;
+      return next(error);
+    }
+
+    if (
+      "category" in updateData &&
+      (typeof updateData.category !== "string" || !updateData.category.trim())
+    ) {
+      const error = new Error("Category must be a non-empty string");
+      error.statusCode = 400;
+      return next(error);
+    }
+
+    if (
+      "available" in updateData &&
+      typeof updateData.available !== "boolean"
+    ) {
+      const error = new Error("Available must be a valid boolean");
+      error.statusCode = 400;
+      return next(error);
+    }
+
+    const values = Object.values(updateData);
+    const setClause = fields.map((field) => `${field} = ?`).join(",");
+
+    const sql = `UPDATE books SET ${setClause} WHERE id = ?`;
+    const [result] = await database.query(sql, [...values, req.bookId]);
+    if (result.affectedRows === 0) {
       const error = new Error("No book was found");
       error.statusCode = 404;
       return next(error);
     }
 
-    return res.status(200).json(result[0]);
+    return res.status(200).json({
+      message: "Book updated"
+    });
   } catch (error) {
     next(error);
   }
@@ -183,24 +279,22 @@ app.delete("/books/:id", validateBookId, async (req, res, next) => {
 
 // get by gategory
 
-app.get("/books/category/:category", validateCategory, async (req, res, next) => {
-  try {
-    const [result] = await database.query(
-      "SELECT * FROM books WHERE category = ?",
-      [req.category]
-    );
+app.get(
+  "/books/category/:category",
+  validateCategory,
+  async (req, res, next) => {
+    try {
+      const [result] = await database.query(
+        "SELECT * FROM books WHERE category = ?",
+        [req.category],
+      );
 
-    return res.status(200).json(result);
-
-  } catch (error) {
-    next(error);
-  }
-});
-
-
-
-
-
+      return res.status(200).json(result);
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 app.use(errorHandler);
 
