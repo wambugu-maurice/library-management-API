@@ -121,8 +121,8 @@ app.get("/books/sort/",async(req,res,next)=>{
     const allowedSortCollumns = ["title","author","isbn","category"]
     const allowedDirection = ["ASC","DESC"]
 
-    const page = Number(req.query.page) ?? 1;
-    const limit = Number(req.query.limit) ?? 1;
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 10);
   
     if(page < 1 || !Number.isInteger(page)){
       const error = new Error("Invalid page number")
@@ -161,8 +161,8 @@ app.get("/books/sort/",async(req,res,next)=>{
 // retrive all books
 app.get("/books", async (req, res, next) => {
   try {
-    const page = Number(req.query.page) ?? 1;
-    const limit = Number(req.query.limit) ?? 10;
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 10);
   
     if(page < 1 || !Number.isInteger(page)){
       const error = new Error("Invalid page number")
