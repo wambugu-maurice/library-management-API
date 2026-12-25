@@ -36,26 +36,40 @@ app.post("/books", validateBookBody, async (req, res, next) => {
 // search by one condition
 app.get("/books/search",async(req,res,next)=>{
   try {
-    const { title , author } = req.query
-    
-    
-    let sql = "SELECT * FROM books WHERE 1=1";
+    const search = req.query.search;
+    const category = req.query.category;
+    const available = req.query.available;
+
+    let sql = "SELECT * FROM books";
     let conditions = [];
     let params = [];
 
   
-    if(title){
-      conditions.push("title LIKE ?");
-      params.push(`%${title}%`)
+    if(search){
+      conditions.push("(title LIKE ? OR author LIKE ?)");
+      params.push(`%${search}%`,`%${search}%`)
     }
 
-    if(author){
-      conditions.push("author LIKE ?");
-      params.push(`%${author}%`)
+    if(category){
+      conditions.push(" category = ? ")
+      params.push(category)
+    }
+    
+    if(available !== "true" && available !== "false" && available !== undefined){
+      const error = new Error("Available must be either true or false")
+      error.statusCode = 400;
+      return next(error)
+    }
+
+    const isAvailable = (available === "true")
+
+    if(available !== undefined){
+      conditions.push(" available = ? ")
+      params.push(isAvailable)
     }
 
     if(conditions.length > 0){
-      sql += " AND " +  conditions.join(" AND ")
+      sql += " WHERE " +  conditions.join(" AND ")
 
     }
 
