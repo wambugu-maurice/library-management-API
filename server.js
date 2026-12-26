@@ -329,9 +329,30 @@ app.get("/books",async(req,res,next)=>{
     const direction = (req.query.order ?? "ASC").toUpperCase();
     const available = req.query.available;
     const category = req.query.category?.trim().toLowerCase();
+    const search = req.query.search?.trim();
+    
+    const page = Number(req.query.page ?? 1);
+    const limit = Number(req.query.limit ?? 10);
 
     let params = []
     let conditions = []
+
+    const offset = (page - 1) * limit;
+
+    if(!Number.isInteger(page) || page < 1 ){
+      const error = new Error("Page number must be a valid positive number")
+      error.statusCode = 400;
+      return next(error)
+    }
+
+   
+
+    if(!Number.isInteger(limit) || limit > 100 || limit < 1){
+      const error = new Error("Limit must be an integer between 1 and 100")
+      error.statusCode = 400;
+      return next(error)
+    }
+
 
     const allowedSortCollumns = ["title","author","isbn","category","available"]
     const allowedDirection = ["ASC","DESC"]
@@ -370,8 +391,9 @@ app.get("/books",async(req,res,next)=>{
     const cleanCategory = category?.trim()
     const isAvailable = (cleanAvailable === "true")
 
-    let sql = "SELECT * FROM books ";
+    let sql = "SELECT * FROM books";
     let sqlSort = `ORDER BY ${cleanSort} ${cleanDiresction}`
+ 
 
     if(cleanAvailable !== undefined){
       conditions.push(" available = ? ") 
@@ -383,18 +405,25 @@ app.get("/books",async(req,res,next)=>{
       params.push(cleanCategory)
     }
 
+    if(search){
+      conditions.push("( title LIKE ? OR author LIKE ? )")
+      params.push(`%${search}%`, `%${search}%`)
+    }
+
     if(conditions.length > 0){
       sql += " WHERE " + conditions.join(" AND ")
 
     }
 
-    sql += sqlSort
+    sql += `${sqlSort} LIMIT ? OFFSET ? `
 
-    const [books] = await database.query(sql,params);
+    const [books] = await database.query(sql,[...params,limit,offset]);
 
     const formatBooks = books.map((book)=>({
       ...book,available: Boolean(book.available)
     }))
+     
+
     res.status(200).json(formatBooks)
   
   } catch (error) {
