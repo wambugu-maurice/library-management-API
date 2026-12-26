@@ -38,7 +38,7 @@ app.get("/books/search",async(req,res,next)=>{
   try {
     const search = req.query.search;
     const category = req.query.category;
-    const available = req.query.available;
+    const available = req.query.available?.toLowerCase();
 
     let sql = "SELECT * FROM books";
     let conditions = [];
@@ -185,39 +185,7 @@ app.get("/books/sort/",async(req,res,next)=>{
  }})
 
 // retrive all books
-app.get("/books", async (req, res, next) => {
-  try {
-    const page = Number(req.query.page ?? 1);
-    const limit = Number(req.query.limit ?? 10);
-  
-    if(page < 1 || !Number.isInteger(page)){
-      const error = new Error("Invalid page number")
-      error.statusCode = 400;
-      return next(error)
-    }
-    if(limit < 1 || !Number.isInteger(limit) || limit > 100){
-      const error = new Error("Invalid page limit number")
-      error.statusCode = 400;
-      return next(error)
-    }
-    const offset = ( page - 1) * limit
-    const [books] = await database.query("SELECT * FROM books LIMIT ? OFFSET ?",[limit,offset]);
 
-
-    
-    const [totalBooks] = await database.query("SELECT COUNT(*) AS totalBooks FROM books")
-    const metaData = {
-      totalBooks: totalBooks[0].totalBooks,
-      pageNo: page,
-      limitNo: limit,
-      totalPages: Math.ceil(totalBooks[0].totalBooks / limit)
-  }
-
-    res.status(200).json({books,metaData});
-  } catch (error) {
-   return next(error);
-  }
-});
 
 // get book by id
 app.patch("/books/:id", validateBookId, async (req, res, next) => {
@@ -353,45 +321,88 @@ app.delete("/books/:id", validateBookId, async (req, res, next) => {
 
 // get by gategory
 
-app.get("/books/category",async (req, res, next) => {
-    try {
-      const category = req.query.category;
-      const available = req.query.available;
 
-      let sql = "SELECT * FROM books WHERE 1=1";
-      let conditions = [];
-      let params = []
+app.get("/books",async(req,res,next)=>{
+  console.time("timer")
+  try {
+    const sort = req.query.sortBy ?? "title";
+    const direction = (req.query.order ?? "ASC").toUpperCase();
+    const available = req.query.available;
+    const category = req.query.category?.trim().toLowerCase();
 
-      if( available !== "true" && available !== "false" && available !== undefined){
-        const error = new Error("Availability must be either true or false")
+    let params = []
+    let conditions = []
+
+    const allowedSortCollumns = ["title","author","isbn","category","available"]
+    const allowedDirection = ["ASC","DESC"]
+
+    const cleanSort = sort?.trim();
+    const cleanDiresction = direction?.trim();
+
+    if(!allowedSortCollumns.includes(cleanSort)){
+      const error = new Error("Supplied field invalid");
+      error.statusCode = 400;
+      return next(error)
+    }
+
+    if(!allowedDirection.includes(cleanDiresction)){
+      const error = new Error("Supplied order direction is invalid");
+      error.statusCode = 400;
+      return next(error)
+    }
+
+    const cleanAvailable = available?.trim().toLowerCase()
+
+    if( cleanAvailable !== undefined &&
+       cleanAvailable !== "false" && 
+       cleanAvailable !== "true"){
+        const error = new Error("Available must be either true or false")
         error.statusCode = 400
         return next(error)
-      }
-
-      const isAvailable = (available === "true")
-
-      if(category){
-        conditions.push(" category = ? ")
-        params.push(category)
-      }
-      
-      if(available !== undefined){
-        conditions.push(" available = ? ")
-        params.push(isAvailable)
-      }
-
-      if(conditions.length > 0){
-        sql += " WHERE " + conditions.join(" AND ")
-      }
-
-      const [result] = await database.query(sql,params);
-
-      return res.status(200).json(result);
-    } catch (error) {
-      next(error);
+       }
+    
+    if(category !== undefined && category.length === 0){
+      const error = new Error("Category must be a non-empty string")
+      error.statusCode = 400;
+      return next(error)
     }
-  },
-);
+
+    const cleanCategory = category?.trim()
+    const isAvailable = (cleanAvailable === "true")
+
+    let sql = "SELECT * FROM books ";
+    let sqlSort = `ORDER BY ${cleanSort} ${cleanDiresction}`
+
+    if(cleanAvailable !== undefined){
+      conditions.push(" available = ? ") 
+      params.push(isAvailable)
+    }
+
+    if(category){
+      conditions.push(" category = ? ");
+      params.push(cleanCategory)
+    }
+
+    if(conditions.length > 0){
+      sql += " WHERE " + conditions.join(" AND ")
+
+    }
+
+    sql += sqlSort
+
+    const [books] = await database.query(sql,params);
+
+    const formatBooks = books.map((book)=>({
+      ...book,available: Boolean(book.available)
+    }))
+    res.status(200).json(formatBooks)
+  
+  } catch (error) {
+    next(error)
+    
+  }
+  console.timeEnd("timer")
+})
 
 app.use(errorHandler);
 
